@@ -1,0 +1,71 @@
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pdb
+*.pkl
+*.egg-info/
+*.egg
+*.log
+
+# Byte-compiled / optimized / DLL files
+*.so
+*.dll
+*.dylib
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# --- Poetry ---
+poetry.lock
+# Если хочешь фиксировать lock-файл — удали строку выше
+
+# --- Playwright ---
+playwright/.cache/
+playwright/.local-browsers/
+test-results/
+blob-report/
+trace.zip
+
+# --- PyTest ---
+.cache/
+.pytest_cache/
+
+# --- IDE ---
+# PyCharm
+.idea/
+# VSCode
+.vscode/
+
+# --- OS files ---
+.DS_Store
+Thumbs.db
+
+# --- Migrations (если Alembic) ---
+alembic/versions/*.pyc
+alembic/versions/__pycache__/
+
+# --- Logs ---
+logs/
+*.log
+
+# --- Local configs ---
+.env
+.env.*
+*.local
+config.local.json
+
+# --- Build artifacts ---
+build/
+dist/
+*.spec
+
+# --- MyPy / Ruff / Coverage ---
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/

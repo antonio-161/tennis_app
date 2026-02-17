@@ -1,0 +1,28 @@
+aiofiles==25.1.0
+alembic==1.18.4
+asyncpg==0.31.0
+blinker==1.9.0
+click==8.3.1
+Flask==3.1.2
+greenlet==3.3.1
+h11==0.16.0
+h2==4.3.0
+hpack==4.1.0
+Hypercorn==0.18.0
+hyperframe==6.1.0
+itsdangerous==2.2.0
+Jinja2==3.1.6
+Mako==1.3.10
+MarkupSafe==3.0.3
+playwright==1.58.0
+playwright-stealth==2.0.2
+priority==2.0.0
+psycopg2-binary==2.9.11
+pyee==13.0.1
+Quart==0.20.0
+SQLAlchemy==2.0.46
+# Editable install with no version control (tennis_app==0.1.0)
+-e /home/antonio/Dev/My_projects/tennis_app
+typing_extensions==4.15.0
+Werkzeug==3.1.5
+wsproto==1.3.2
