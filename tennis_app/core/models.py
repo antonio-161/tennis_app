@@ -1,4 +1,5 @@
 from datetime import datetime
+
 from sqlalchemy import (
     String,
     Integer,
@@ -9,6 +10,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Index,
+    Enum
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -39,8 +41,9 @@ class Player(Base):
         DateTime, server_default=func.now()
     )
 
-    rankings = relationship("Ranking", back_populates="player")
-    # stats = relationship("MatchStat", back_populates="player")
+    # ---связи---
+    rankings: Mapped[list["Ranking"]] = relationship(back_populates="player")
+    stats: Mapped[list["MatchStat"]] = relationship(back_populates="player")
 
 
 # =========================
@@ -56,10 +59,11 @@ class Ranking(Base):
     )
 
     date: Mapped[Date] = mapped_column(Date, nullable=False)
-    rank: Mapped[int]
-    points: Mapped[int]
+    rank: Mapped[int] = mapped_column(Integer, nullable=False)
+    points: Mapped[int] = mapped_column(Integer, nullable=False)
 
-    player = relationship("Player", back_populates="rankings")
+    # ---связи---
+    player: Mapped["Player"] = relationship(back_populates="rankings")
 
     __table_args__ = (
         UniqueConstraint("player_id", "date", name="uq_player_date"),
@@ -71,131 +75,208 @@ class Ranking(Base):
 # TOURNAMENTS
 # =========================
 
-# class Tournament(Base):
-#     __tablename__ = "tournaments"
+class Tournament(Base):
+    __tablename__ = "tournaments"
 
-#     id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
 
-#     name: Mapped[str]
-#     location: Mapped[str | None]
-#     surface: Mapped[str]  # Hard / Clay / Grass
-#     category: Mapped[str | None]  # WTA 250 / 500 / GS
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    location: Mapped[str | None] = mapped_column(String)
+    surface: Mapped[str] = mapped_column(
+        Enum("hard", "clay", "grass", name="surface_enum"),
+        nullable=False,
+    )
 
-#     matches = relationship("Match", back_populates="tournament")
+    # ---связи---
+    matches: Mapped[list["Match"]] = relationship(back_populates="tournament")
 
 
 # =========================
 # MATCHES
 # =========================
 
-# class Match(Base):
-#     __tablename__ = "matches"
+class Match(Base):
+    __tablename__ = "matches"
 
-#     id: Mapped[int] = mapped_column(primary_key=True)
-#     flashscore_match_id: Mapped[str] = mapped_column(
-#         String, unique=True, nullable=False
-#     )
+    id: Mapped[int] = mapped_column(primary_key=True)
 
-#     tournament_id: Mapped[int] = mapped_column(
-#         ForeignKey("tournaments.id")
-#     )
+    flashscore_match_id: Mapped[str] = mapped_column(
+        String, unique=True, nullable=False
+    )
 
-#     round: Mapped[str | None]
-#     match_date: Mapped[DateTime]
+    tournament_id: Mapped[int] = mapped_column(
+        ForeignKey("tournaments.id"),
+        index=True,
+        nullable=False,
+    )
 
-#     player1_id: Mapped[int] = mapped_column(
-#         ForeignKey("players.id")
-#     )
-#     player2_id: Mapped[int] = mapped_column(
-#         ForeignKey("players.id")
-#     )
-#     winner_id: Mapped[int | None] = mapped_column(
-#         ForeignKey("players.id")
-#     )
+    match_date: Mapped[datetime] = mapped_column(
+        DateTime,
+        index=True,
+        nullable=False,
+    )
 
-#     score: Mapped[str | None] = mapped_column(Text)
+    total_games: Mapped[int | None] = mapped_column(Integer)
+    score: Mapped[str | None] = mapped_column(Text)
 
-#     tournament = relationship("Tournament", back_populates="matches")
+    # ---связи---
+    tournament: Mapped["Tournament"] = relationship(back_populates="matches")
+    players: Mapped[list["MatchPlayer"]] = relationship(
+        back_populates="match",
+        cascade="all, delete-orphan",
+    )
+    stats: Mapped[list["MatchStat"]] = relationship(
+        back_populates="match",
+        cascade="all, delete-orphan",
+    )
+    lines: Mapped[list["MatchLine"]] = relationship(
+        back_populates="match",
+        cascade="all, delete-orphan",
+    )
 
-#     player1 = relationship("Player", foreign_keys=[player1_id])
-#     player2 = relationship("Player", foreign_keys=[player2_id])
-#     winner = relationship("Player", foreign_keys=[winner_id])
+    __table_args__ = (
+        Index("ix_match_tournament_date", "tournament_id", "match_date"),
+    )
 
-#     stats = relationship("MatchStat", back_populates="match")
-#     odds = relationship("Odd", back_populates="match")
 
-#     __table_args__ = (
-#         Index("ix_matches_date", "match_date"),
-#         Index("ix_matches_players", "player1_id", "player2_id"),
-#     )
+# =========================
+# MATCH PLAYERS
+# =========================
+
+class MatchPlayer(Base):
+    __tablename__ = "match_players"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    match_id: Mapped[int] = mapped_column(
+        ForeignKey("matches.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    player_id: Mapped[int] = mapped_column(
+        ForeignKey("players.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    is_winner: Mapped[bool] = mapped_column(nullable=False)
+
+    rank_on_match_date: Mapped[int | None] = mapped_column(Integer)
+
+    games_won: Mapped[int | None] = mapped_column(Integer)
+
+    # связь
+    match: Mapped["Match"] = relationship(back_populates="players")
+    player: Mapped["Player"] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("match_id", "player_id"),
+        Index("ix_mp_player_match", "player_id", "match_id"),
+        Index("ix_mp_match_player", "match_id", "player_id"),
+    )
 
 
 # =========================
 # MATCH STATISTICS
 # =========================
 
-# class MatchStat(Base):
-#     __tablename__ = "match_stats"
+class MatchStat(Base):
+    __tablename__ = "match_stats"
 
-#     id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
 
-#     match_id: Mapped[int] = mapped_column(
-#         ForeignKey("matches.id", ondelete="CASCADE")
-#     )
-#     player_id: Mapped[int] = mapped_column(
-#         ForeignKey("players.id", ondelete="CASCADE")
-#     )
+    match_id: Mapped[int] = mapped_column(
+        ForeignKey("matches.id", ondelete="CASCADE")
+    )
+    player_id: Mapped[int] = mapped_column(
+        ForeignKey("players.id", ondelete="CASCADE")
+    )
 
-#     aces: Mapped[int | None]
-#     double_faults: Mapped[int | None]
-#     first_serve_pct: Mapped[Float | None]
-#     first_serve_points_won_pct: Mapped[Float | None]
-#     break_points_saved_pct: Mapped[Float | None]
+    aces: Mapped[int | None] = mapped_column(Integer)
+    double_faults: Mapped[int | None] = mapped_column(Integer)
+    first_serve_in: Mapped[int | None] = mapped_column(Integer)
+    first_serve_won: Mapped[int | None] = mapped_column(Integer)
+    second_serve_won: Mapped[int | None] = mapped_column(Integer)
 
-#     match = relationship("Match", back_populates="stats")
-#     player = relationship("Player", back_populates="stats")
+    first_return_won: Mapped[int | None] = mapped_column(Integer)
+    second_return_won: Mapped[int | None] = mapped_column(Integer)
+    break_points_won: Mapped[int | None] = mapped_column(Integer)
 
-#     __table_args__ = (
-#         UniqueConstraint("match_id", "player_id", name="uq_match_player"),
-#     )
+    service_points_won: Mapped[int | None] = mapped_column(Integer)
+    return_points_won: Mapped[int | None] = mapped_column(Integer)
+    total_points_won: Mapped[int | None] = mapped_column(Integer)
+
+    service_games_won: Mapped[int | None] = mapped_column(Integer)
+    return_games_won: Mapped[int | None] = mapped_column(Integer)
+    total_games_won: Mapped[int | None] = mapped_column(Integer)
+
+    # --- связи ---
+    match = relationship("Match", back_populates="stats")
+    player = relationship("Player", back_populates="stats")
+
+    __table_args__ = (
+        UniqueConstraint("match_id", "player_id", name="uq_match_player"),
+        Index("ix_matchstat_player", "player_id"),
+        Index("ix_matchstat_match", "match_id"),
+        Index("ix_matchstat_player_match", "player_id", "match_id"),
+    )
 
 
 # =========================
 # BOOKMAKERS
 # =========================
 
-# class Bookmaker(Base):
-#     __tablename__ = "bookmakers"
+class Bookmaker(Base):
+    __tablename__ = "bookmakers"
 
-#     id: Mapped[int] = mapped_column(primary_key=True)
-#     name: Mapped[str] = mapped_column(unique=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String, nullable=False, unique=True)
 
-#     odds = relationship("Odd", back_populates="bookmaker")
+    # --- связи ---
+    lines: Mapped[list["MatchLine"]] = relationship(back_populates="bookmaker")
 
 
 # =========================
 # ODDS
 # =========================
 
-# class Odd(Base):
-#     __tablename__ = "odds"
+class MatchLine(Base):
+    __tablename__ = "match_lines"
 
-#     id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
 
-#     match_id: Mapped[int] = mapped_column(
-#         ForeignKey("matches.id", ondelete="CASCADE")
-#     )
-#     bookmaker_id: Mapped[int] = mapped_column(
-#         ForeignKey("bookmakers.id")
-#     )
-#     player_id: Mapped[int] = mapped_column(
-#         ForeignKey("players.id")
-#     )
+    match_id: Mapped[int] = mapped_column(
+        ForeignKey("matches.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
 
-#     odd: Mapped[Float]
-#     timestamp: Mapped[DateTime] = mapped_column(
-#         default=func.now()
-#     )
+    bookmaker_id: Mapped[int] = mapped_column(
+        ForeignKey("bookmakers.id"),
+        nullable=False,
+        index=True,
+    )
 
-#     match = relationship("Match", back_populates="odds")
-#     bookmaker = relationship("Bookmaker", back_populates="odds")
+    # Moneyline
+    odds_p1: Mapped[float | None] = mapped_column(Float)
+    odds_p2: Mapped[float | None] = mapped_column(Float)
+
+    # Total
+    total_line: Mapped[float | None] = mapped_column(Float, index=True)
+    odds_total_over: Mapped[float | None] = mapped_column(Float)
+    odds_total_under: Mapped[float | None] = mapped_column(Float)
+
+    # Handicap
+    handicap_value: Mapped[float | None] = mapped_column(Float, index=True)
+    odds_handicap_p1: Mapped[float | None] = mapped_column(Float)
+    odds_handicap_p2: Mapped[float | None] = mapped_column(Float)
+
+    match: Mapped["Match"] = relationship(back_populates="lines")
+    bookmaker: Mapped["Bookmaker"] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("match_id", "bookmaker_id"),
+        Index("ix_ml_bookmaker_total", "bookmaker_id", "total_line"),
+        Index("ix_ml_bookmaker_handicap", "bookmaker_id", "handicap_value"),
+    )
