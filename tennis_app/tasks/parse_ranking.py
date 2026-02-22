@@ -1,6 +1,13 @@
+import asyncio
 from datetime import datetime, date
-from tennis_app.tasks.dto import RankingItem
+
+from tennis_app.core.browser import BrowserManager
+from tennis_app.core.db import AsyncSessionLocal
+from tennis_app.core.dto import RankingItem
 from tennis_app.core.logger import setup_logger
+from tennis_app.services.ranking_service import RankingService
+
+from .utils import get_all_wta_feeds
 
 logger = setup_logger("parse_ranking")
 
@@ -92,3 +99,52 @@ def parse_flashscore_ranking(raw_text: str) -> list[RankingItem]:
 
     logger.info(f"Дата рейтинга из фида: {ranking_date}")
     return results
+
+
+async def run():
+    bm = BrowserManager(headless=True)
+    browser = await bm.start()
+
+    context = await browser.new_context()
+    page = await context.new_page()
+
+    try:
+        # 1️⃣ Получаем фиды
+        feeds = await get_all_wta_feeds(page)
+
+        all_items = []
+
+        # 2️⃣ Парсим каждый фид
+        for i, raw in enumerate(feeds, start=1):
+            items = parse_flashscore_ranking(raw)
+
+            logger.info(
+                f"Игроков в фиде {i}: {len(items)}"
+            )
+
+            all_items.extend(items)
+
+        logger.info(
+            f"Всего игроков получено: {len(all_items)}"
+        )
+
+        # 3️⃣ Сохраняем в БД
+        async with AsyncSessionLocal() as session:
+            for item in all_items:
+                await RankingService(session).save(item)
+
+            await session.commit()
+
+        logger.info("Рейтинг успешно сохранён в БД")
+
+    except Exception as e:
+        logger.error(f"Ошибка парсинга рейтинга: {e}")
+        raise
+
+    finally:
+        await context.close()
+        await bm.stop()
+
+
+if __name__ == "__main__":
+    asyncio.run(run())
