@@ -8,44 +8,108 @@ from tennis_app.services.match_service import MatchService
 from tennis_app.core.dto import MatchDTO, MatchPlayerDTO
 
 MAX_CONCURRENT_PLAYERS = 5
+RETRY_DELAY = 3
 
 
 async def parse_player(context, player_row, semaphore):
+    """Парсит матчи игрока и сохраняет их в БД"""
 
     async with semaphore:
 
         player_id = player_row.id
         url = player_row.flashscore_url
+        name = player_row.name
 
-        page = await context.new_page()
+        print(f">>> {name}")
+
+        attempt = 0
+
+        while True:
+            attempt += 1
+            page = await context.new_page()
+
+            try:
+                print(f"🔄 Попытка {attempt} загрузить страницу {name}")
+
+                await page.goto(
+                    url, wait_until="domcontentloaded", timeout=30000
+                )
+
+                # Ждём инициализации фида
+                await page.wait_for_function("""
+                    () => window.cjs
+                    && window.cjs.initialFeeds
+                    && window.cjs.initialFeeds.results_s
+                """, timeout=15000)
+
+                # Если дошли сюда — retry больше не нужен
+                print(f"✅ Успешно загружено: {name}")
+                break
+
+            except Exception as e:
+                print(f"⚠ Ошибка загрузки {name}: {str(e)[:80]}")
+                print(f"⏳ Жду {RETRY_DELAY} сек и пробую снова...")
+                await page.close()
+                await asyncio.sleep(RETRY_DELAY)
+                continue
+
+        # --- Если мы здесь — страница успешно загружена ---
+        all_feeds = []
 
         try:
-            print(f">>> Parsing player {player_id}")
-
-            await page.goto(url, wait_until="domcontentloaded")
-
-            await page.wait_for_function("""
-                () => window.cjs
-                && window.cjs.initialFeeds
-                && window.cjs.initialFeeds.results_s
-            """)
-
-            raw_matches = await page.evaluate(
+            initial = await page.evaluate(
                 "() => window.cjs.initialFeeds.results_s.data"
             )
+            all_feeds.append(initial)
 
-            parsed_dtos = transform_raw_matches(
-                raw_matches,
-                player_id
-            )
+            # Основной цикл подгрузки
+            while True:
+                button = page.locator(".action-navigation-arrow-down")
 
-            async with AsyncSessionLocal() as session:
-                service = MatchService(session)
+                if not await button.is_visible():
+                    break
 
-                for dto in parsed_dtos:
-                    await service.save(dto)
+                await button.scroll_into_view_if_needed()
+                await asyncio.sleep(0.2)
 
-                await session.commit()
+                try:
+                    await button.wait_for(state="visible", timeout=5000)
+                except Exception:
+                    break
+
+                prev_count = await page.locator(".event__match").count()
+
+                try:
+                    async with page.expect_response(
+                        lambda r: "flashscore.ninja" in
+                        r.url and "/feed/pr_" in r.url,
+                        timeout=8000
+                    ) as resp:
+                        await button.click()
+                except asyncio.TimeoutError:
+                    await button.click()
+                    await asyncio.sleep(1)
+                    new_count = await page.locator(".event__match").count()
+                    if new_count == prev_count:
+                        break
+                    continue
+
+                response = await resp.value
+                feed = await response.text()
+
+                if not feed.strip():
+                    break
+
+                all_feeds.append(feed)
+
+                await asyncio.sleep(0.5)
+
+                new_count = await page.locator(".event__match").count()
+                if new_count == prev_count:
+                    await asyncio.sleep(0.5)
+                    new_count = await page.locator(".event__match").count()
+                    if new_count == prev_count:
+                        break
 
         except Exception as e:
             print(f"Error parsing player {player_id}: {e}")
@@ -53,19 +117,17 @@ async def parse_player(context, player_row, semaphore):
         finally:
             await page.close()
 
+        return all_feeds
+
 
 def transform_raw_matches(raw_data, player_id) -> list[MatchDTO]:
 
-    """
-    Здесь ты парсишь flashscore feed
-    и превращаешь его в MatchDTO.
-    """
+    """Преобразует данные о матчах в список DTO"""
 
     matches = []
 
     for raw in raw_data:
 
-        # ⛔ Здесь твоя логика извлечения данных
         external_id = raw["id"]
         match_date = raw["date"]
 

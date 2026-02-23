@@ -128,3 +128,50 @@ async def get_all_wta_feeds(page: Page) -> list[str]:
     logger.info("Все фиды успешно получены")
 
     return [raw1, raw2]
+
+
+def parse_feed_block(block: str):
+    """
+    Парсит один матч (~AA÷...)
+    """
+    data = {}
+
+    for field in block.split("¬"):
+        if "÷" not in field:
+            continue
+        key, value = field.split("÷", 1)
+        data[key] = value
+
+    required = ["AA", "CX", "AF", "PY", "PX", "WV", "WU"]
+    if not all(k in data for k in required):
+        return None
+
+    match_url = (
+        f"https://www.tennis24.com/match/"
+        f"{data['WV']}-{data['PY']}/"
+        f"{data['WU']}-{data['PX']}/"
+        f"?mid={data['AA']}"
+    )
+
+    return {
+        "match_id": data["AA"],
+        "player1": data["CX"],
+        "player2": data["AF"],
+        "match_url": match_url,
+    }
+
+
+def process_file(path):
+    with open(path, encoding="utf-8") as f:
+        content = f.read()
+
+    matches = []
+
+    blocks = content.split("~AA÷")[1:]
+    for block in blocks:
+        block = "AA÷" + block
+        parsed = parse_feed_block(block)
+        if parsed:
+            matches.append(parsed)
+
+    return matches
