@@ -1,5 +1,7 @@
 from playwright.async_api import Page
+
 from tennis_app.core.logger import setup_logger
+from tennis_app.core.dto import MatchLinkDTO
 
 logger = setup_logger("flashscore")
 
@@ -130,10 +132,7 @@ async def get_all_wta_feeds(page: Page) -> list[str]:
     return [raw1, raw2]
 
 
-def parse_feed_block(block: str):
-    """
-    Парсит один матч (~AA÷...)
-    """
+def parse_feed_block(block: str) -> MatchLinkDTO | None:
     data = {}
 
     for field in block.split("¬"):
@@ -153,25 +152,9 @@ def parse_feed_block(block: str):
         f"?mid={data['AA']}"
     )
 
-    return {
-        "match_id": data["AA"],
-        "player1": data["CX"],
-        "player2": data["AF"],
-        "match_url": match_url,
-    }
-
-
-def process_file(path):
-    with open(path, encoding="utf-8") as f:
-        content = f.read()
-
-    matches = []
-
-    blocks = content.split("~AA÷")[1:]
-    for block in blocks:
-        block = "AA÷" + block
-        parsed = parse_feed_block(block)
-        if parsed:
-            matches.append(parsed)
-
-    return matches
+    return MatchLinkDTO(
+        flashscore_match_id=data["AA"],
+        player1_external_id=data["CX"],
+        player2_external_id=data["AF"],
+        flashscore_match_url=match_url,
+    )

@@ -30,3 +30,11 @@ class MatchDTO:
     games_diff: int
     winner_player_id: int
     players: list[MatchPlayerDTO]
+
+
+@dataclass
+class MatchLinkDTO:
+    flashscore_match_id: str
+    player1_external_id: str
+    player2_external_id: str
+    flashscore_match_url: str

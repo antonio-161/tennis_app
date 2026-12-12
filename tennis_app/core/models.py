@@ -104,6 +104,10 @@ class Match(Base):
         String, unique=True, nullable=False
     )
 
+    flashscore_match_url: Mapped[str] = mapped_column(
+        String, nullable=False
+    )
+
     tournament_id: Mapped[int] = mapped_column(
         ForeignKey("tournaments.id"),
         index=True,
